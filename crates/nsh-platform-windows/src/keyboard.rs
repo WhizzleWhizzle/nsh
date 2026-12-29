@@ -57,7 +57,9 @@ use windows::Win32::UI::{
         GetFocus, GetKeyState, GetKeyboardLayout, GetKeyboardState, HKL, MAPVK_VK_TO_CHAR,
         MapVirtualKeyExW, SetFocus, ToUnicodeEx, VK_NUMLOCK,
     },
-    WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW, WM_CHAR, WM_KEYDOWN, WM_SYSKEYDOWN},
+    WindowsAndMessaging::{
+        IsChild, MSG, PM_NOREMOVE, PeekMessageW, WM_CHAR, WM_KEYDOWN, WM_SYSKEYDOWN,
+    },
 };
 
 mod child_focus;
@@ -686,6 +688,17 @@ fn focus_view(
     direction: FocusDirection,
     activation: Activation,
 ) {
+    #[cfg(feature = "dev")]
+    let activation = if activation == Activation::Request {
+        let hwnd = crate::app_window::hwnd_showing(surface, view);
+        if !hwnd.is_invalid() && surface.attached_inactive(hwnd) {
+            Activation::Defer
+        } else {
+            activation
+        }
+    } else {
+        activation
+    };
     let window = window_of(surface, view);
     if surface
         .keyboard
@@ -768,9 +781,11 @@ fn take_keyboard(surface: &Surface, view: &NshView) {
     if hwnd.is_invalid() {
         return;
     }
+    let suppress = surface.suppress_activation(hwnd);
     // SAFETY: plain calls on a window of this thread.
     unsafe {
-        if GetFocus() != hwnd {
+        let focus = GetFocus();
+        if focus != hwnd && (!suppress || IsChild(hwnd, focus).as_bool()) {
             let _ = SetFocus(Some(hwnd));
         }
     }

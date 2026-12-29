@@ -920,6 +920,17 @@ since no step may look for hours. The macOS (AppKit), Linux (GTK), Windows, GPUI
 others say `attach: false` and are listed as taking none; the web page's hello has no `attach`. The cost is the model's: each
 batch applied to a `Screen` once more on the main thread, in development hosts only.
 
+Embedded desktop hosts that do not connect to a `nsh dev` server can expose the same loopback `/attach` protocol
+directly with `nsh_dev::AttachServer` (feature `client`, reusing `tungstenite` with no `axum`/`tokio` dependency) and
+`AppView::serve_attach` / `AppView::attach_to` (`nsh-platform-windows`, `nsh-platform-macos`, `nsh-platform-linux`,
+under `dev`). `AttachServer` enforces the same security boundary as `DevServer`'s `/attach` endpoint: loopback bind and
+peer address only, exact `/attach` path, no `Origin` header, IP or `localhost` `Host` header, constant-time token check,
+and `TestStep::Quit` refused. Both `nsh test --attach` and embedded attach sessions run their desktop `Native` backend in
+non-activating mode so clicks, focus changes, popup menus, and keystrokes do not foreground the host window while the
+user is working in another app (Windows skips `SetForegroundWindow` and defers `SetFocus`/hosted child activation when
+inactive; macOS skips `activateIgnoringOtherApps` and dispatches inactive mouse events directly to the hit `NSView`;
+Linux skips `activate_for_press` and XTest focus changes).
+
 The host's side is `nsh_testing::agent` (feature `agent`: no QuickJS, no network; the dev hosts link it). Its
 `Model` keeps the headless driver's `Screen`, fed every batch the surface applied and every error the app reported,
 so selectors resolve the same everywhere; the `Agent` takes each step on a thread of its own: it resolves the
